@@ -1,0 +1,7 @@
+# > vendor
+/vendor
+# < vendor
+
+# > jetbrains
+/.idea/
+# < jetbrains
