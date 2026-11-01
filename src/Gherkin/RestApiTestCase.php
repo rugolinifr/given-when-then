@@ -5,14 +5,32 @@ declare(strict_types=1);
 namespace Rugolinifr\GivenWhenThen\Gherkin;
 
 use RuntimeException;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Response as KernelResponse;
 
+/**
+ * About HTTP headers:
+ *
+ *  The given HTTP header names must follow the PHP syntax:
+ *  - uppercased,
+ *  - hyphens replaced by underscores,
+ *  - prefixed by `HTTP_`.
+ *
+ *  For example, `x-my-header: my_value` becomes `["HTTP_X_MY_HEADER" => "my_value"]`.
+ *
+ */
 class RestApiTestCase extends WebTestCase
 {
     public const IGNORED = '###-_-IGNORED-_-###';
 
+    private ?KernelBrowser $httpClient = null;
     private ?KernelResponse $httpResponse = null;
+
+    protected function setUp(): void
+    {
+        $this->httpClient = static::createClient();
+    }
 
     /**
      * Convenient method to indicate that the HTTP request to send won't have any authentication header
@@ -21,6 +39,101 @@ class RestApiTestCase extends WebTestCase
     protected function givenIAmAnonymous(): void
     {
 
+    }
+
+    /**
+     * Sends a `GET` HTTP request then stores its response internally.
+     *
+     * Unless specified, the `accept` HTTP header will be automatically set to `application/json`.
+     *
+     * @param array<string, mixed> $query the HTTP request query string.
+     * @param array<string, string> $headers the HTTP request headers. They must follow the PHP syntax.
+     */
+    protected function whenISendAGetRequest(
+        string $uri,
+        array $query = [],
+        array $headers = [],
+    ): void {
+        $this->sendGetOrDeleteRequest('GET', $uri, $query, $headers);
+    }
+
+    /**
+     * Sends a `DELETE` HTTP request then stores its response internally.
+     *
+     * Unless specified, the `accept` HTTP header will be automatically set to `application/json`.
+     * However, note that a `DELETE` HTTP request is supposed to return an empty response body.
+     *
+     * @param array<string, string> $headers the HTTP request headers. They must follow the PHP syntax.
+     */
+    protected function whenISendADeleteRequest(
+        string $uri,
+        array $headers = [],
+    ): void {
+        $this->sendGetOrDeleteRequest('DELETE', $uri, query: [], headers: $headers);
+    }
+
+    private function sendGetOrDeleteRequest(
+        string $method,
+        string $uri,
+        array $query = [],
+        array $headers = [],
+    ): void {
+        if (!key_exists('HTTP_ACCEPT', $headers)) {
+            $this->httpClient->setServerParameter('HTTP_ACCEPT', 'application/json');
+        }
+        $this->httpClient->request($method, $uri, $query, server: $headers);
+        $this->httpResponse = $this->httpClient->getInternalResponse();
+
+    }
+
+    /**
+     * Sends a `POST` HTTP request then stores its response internally.
+     * Unless specified, the `accept` HTTP header will be automatically set to `application/json`,
+     * so will the `content-type` HTTP header.
+     *
+     * @param array<int|string, mixed> $body the HTTP request body, either a JSON object or a JSON array.
+     * @param array<string, string> $headers the HTTP request headers. They must follow the PHP syntax.
+     */
+    protected function whenISendAPostRequest(
+        string $uri,
+        array $body,
+        array $headers = [],
+    ): void {
+        $this->sendPostOrPutRequest('POST', $uri, $body,  $headers);
+    }
+
+    /**
+     * Sends a `PUT` HTTP request then stores its response internally.
+     * Unless specified, the `accept` HTTP header will be automatically set to `application/json`,
+     * so will the `content-type` HTTP header.
+     *
+     * @param array<int|string, mixed> $body the HTTP request body, either a JSON object or a JSON array.
+     * @param array<string, string> $headers the HTTP request headers. They must follow the PHP syntax.
+     */
+    protected function whenISendAPutRequest(
+        string $uri,
+        array $body,
+        array $headers = [],
+    ): void {
+        $this->sendPostOrPutRequest('PUT', $uri, $body,  $headers);
+    }
+
+    private function sendPostOrPutRequest(
+        string $method,
+        string $uri,
+        array $body,
+        array $headers = [],
+    ): void {
+        if (!key_exists('HTTP_ACCEPT', $headers)) {
+            $this->httpClient->setServerParameter('HTTP_ACCEPT', 'application/json');
+        }
+        if (!key_exists('HTTP_CONTENT_TYPE', $headers)) {
+            // removal of the `HTTP_` prefix is not a bug, see ->jsonRequest() definition
+            $this->httpClient->setServerParameter('CONTENT_TYPE', 'application/json');
+        }
+        $stringBody = json_encode($body);
+        $this->httpClient->request($method, $uri, server: $headers, content: $stringBody);
+        $this->httpResponse = $this->httpClient->getInternalResponse();
     }
 
     protected function thenIGetHttpStatusCode(int $expectedStatus): void
